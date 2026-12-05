@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { getMentorPricing } from '../../lib/config';
+import { isValidPhone } from '../../utils/validators';
 import { fmtDate, fmtTime } from '../../utils/helpers';
 
 export default function CheckoutModal({
@@ -30,7 +31,7 @@ export default function CheckoutModal({
     return () => clearTimeout(t);
   }, [chatStarted, chatStep]);
 
-  const QUESTIONS = [
+  const BASE_QUESTIONS = [
     {
       key: 'topic',
       label: 'Focus area',
@@ -54,6 +55,21 @@ export default function CheckoutModal({
     }
   ];
 
+  // Students sign in with Google only, so we ask for the WhatsApp number once, here
+  const needsPhone = !String(studentSession?.phone || '').trim();
+  const QUESTIONS = needsPhone
+    ? [
+      ...BASE_QUESTIONS,
+      {
+        key: 'phone',
+        label: 'WhatsApp',
+        type: 'phone',
+        text: "Last one: what's your WhatsApp number? Your senior and our team will use it to share the meeting details.",
+        options: []
+      }
+    ]
+    : BASE_QUESTIONS;
+
   const getOptions = q => {
     const base = q.options.map(o => (typeof o === 'string' ? { label: o, needsText: false } : o));
     return [...base, { label: 'Other', needsText: true }];
@@ -71,7 +87,13 @@ export default function CheckoutModal({
   const handleTextSubmit = () => {
     const val = textValue.trim();
     if (!val) return;
-    setChatAnswers(prev => ({ ...prev, [QUESTIONS[chatStep].key]: val }));
+    const isPhoneQ = QUESTIONS[chatStep]?.type === 'phone';
+    const digits = val.replace(/\D/g, '').slice(-10);
+    if (isPhoneQ && !isValidPhone(digits)) {
+      showToast('⚠️ Enter a valid 10-digit WhatsApp number.', 'top');
+      return;
+    }
+    setChatAnswers(prev => ({ ...prev, [QUESTIONS[chatStep].key]: isPhoneQ ? digits : val }));
     setTextValue('');
     setShowTextInput(false);
     setChatStep(prev => prev + 1);
@@ -118,7 +140,7 @@ export default function CheckoutModal({
         description: `Session with ${mentor.full_name}`,
         order_id: orderData.order_id,
         prefill: {
-          name: (studentSession?.email || '').split('@')[0] || 'Student',
+          name: studentSession?.name || (studentSession?.email || '').split('@')[0] || 'Student',
           email: studentSession?.email || '',
           contact: studentSession?.phone || ''
         },
@@ -176,7 +198,7 @@ export default function CheckoutModal({
     setConfirming(false);
   };
 
-  const studentName = (studentSession?.email || '').split('@')[0] || 'Student';
+  const studentName = studentSession?.name || (studentSession?.email || '').split('@')[0] || 'Student';
 
   return (
     <div className="m-overlay fixed inset-0 z-[800] flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-md" onClick={onClose}>
@@ -286,7 +308,7 @@ export default function CheckoutModal({
                     )}
                   </div>
 
-                  {!isTyping && !showTextInput ? (
+                  {!isTyping && !showTextInput && QUESTIONS[chatStep].type !== 'phone' ? (
                     <div className="flex flex-wrap gap-1.5">
                       {getOptions(QUESTIONS[chatStep]).map(opt => (
                         <button
@@ -301,12 +323,12 @@ export default function CheckoutModal({
                   ) : !isTyping ? (
                     <div className="flex gap-2">
                       <input
-                        type="text"
+                        type={QUESTIONS[chatStep].type === 'phone' ? 'tel' : 'text'}
                         autoFocus
                         value={textValue}
                         onChange={e => setTextValue(e.target.value)}
                         onKeyDown={e => e.key === 'Enter' && handleTextSubmit()}
-                        placeholder="Type your answer…"
+                        placeholder={QUESTIONS[chatStep].type === 'phone' ? '10-digit WhatsApp number' : 'Type your answer…'}
                         className="flex-1 px-3 py-2 border-2 border-gray-200 rounded-xl text-xs outline-none focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 bg-white"
                       />
                       <button

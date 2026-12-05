@@ -92,7 +92,7 @@ export default function StudentPage() {
   // ── LOAD SESSION ON MOUNT ──
   useEffect(() => {
     const saved = loadSession();
-    if (saved?.email && saved?.phone) {
+    if (saved?.email) {
       setStudentSession(saved);
       setIsLoggedIn(true);
       return;
@@ -104,8 +104,13 @@ export default function StudentPage() {
     // LoginGate's own logic can pick up where it left off.
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user?.email) {
-        setLoginGateMandatory(true);
-        setShowLoginGate(true);
+        // Already signed in with Google (for example after a redirect): log them in right away
+        const meta = session.user.user_metadata || {};
+        saveSession({
+          email: session.user.email,
+          name: meta.full_name || meta.name || '',
+          phone: ''
+        });
       }
     });
   }, []);
@@ -386,6 +391,7 @@ export default function StudentPage() {
         studentSession={studentSession}
         onLogout={() => {
           clearSession();
+          supabase.auth.signOut();
           teardownRealtime();
           setMyBookingsCache([]);
           showToastMessage('👋 Signed out successfully.');
@@ -616,11 +622,10 @@ export default function StudentPage() {
           paymentProofUrl={paymentProofUrl}
           onPaymentProofUpload={setPaymentProofUrl}
           onConfirm={async (chatAnswers, paymentInfo) => {
-            const studentName = (studentSession.email || '').split('@')[0] || 'Student';
-            const studentPhone = studentSession.phone || '—';
-            const studentEmail = studentSession.email || '—';
-
             const qna = chatAnswers || {};
+            const studentName = studentSession.name || (studentSession.email || '').split('@')[0] || 'Student';
+            const studentPhone = qna.phone || studentSession.phone || '—';
+            const studentEmail = studentSession.email || '—';
             const pricing = getMentorPricing(currentMentor);
             const requirementSummary = [
               qna.topic ? `Focus area: ${qna.topic}` : null,
@@ -651,6 +656,18 @@ export default function StudentPage() {
                   created_at: new Date().toISOString()
                 }
               });
+
+              // First booking: remember the WhatsApp number they just gave us
+              if (qna.phone && !studentSession.phone) {
+                const updated = { ...studentSession, phone: qna.phone };
+                localStorage.setItem(CONFIG.SESSION_KEY, JSON.stringify(updated));
+                setStudentSession(updated);
+                supabase
+                  .rpc('upsert_student', { p_email: studentEmail, p_phone: qna.phone })
+                  .then(({ error }) => {
+                    if (error) console.warn('[upsert_student]', error.message);
+                  });
+              }
 
               setCheckoutStep('success');
               showToastMessage('✅ Booking confirmed!', 'top');

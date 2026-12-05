@@ -97,7 +97,7 @@ export default function OnboardingModal({ studentSession, onClose, showToast }) 
       if (!selectedExams.size) return showToast('⚠️ Select at least one exam.');
     }
 
-    if (!/^\d{10}$/.test(formData.phone)) return showToast('⚠️ Your login has no valid 10-digit mobile number. Please log in again.');
+    if (!/^\d{10}$/.test(formData.phone)) return showToast('⚠️ Enter your 10-digit WhatsApp number.');
     if (!idFile) return showToast('⚠️ Upload college ID card.');
     if (formData.youtube_link && !/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(formData.youtube_link.trim())) {
       return showToast('⚠️ Enter a valid YouTube link (must start with https://youtube.com or https://youtu.be).');
@@ -242,12 +242,15 @@ export default function OnboardingModal({ studentSession, onClose, showToast }) 
             </div>
 
             <div className="ob-f-group">
-              <label className={labelCls}>Mobile Number</label>
+              <label className={labelCls}>WhatsApp Number</label>
               <input
                 type="tel"
                 value={formData.phone}
-                readOnly
-                className={`${inputCls} bg-gray-100 text-gray-600 cursor-not-allowed`}
+                onChange={e => handleInputChange('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                readOnly={!!sessionPhone}
+                maxLength="10"
+                placeholder="10-digit WhatsApp number"
+                className={`${inputCls} ${sessionPhone ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : ''}`}
               />
             </div>
           </div>
